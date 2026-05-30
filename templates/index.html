@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhisperNet v3.0 — Intelligence Command System</title>
+
+<!-- CDN Imports -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="/lib/tom-select/tom-select.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2.27.0/dist/globe.gl.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="/lib/tom-select/tom-select.complete.min.js"></script>
+
+<style>
+:root {
+  --bg:       #060b13;
+  --panel:    #0b1120;
+  --panel2:   #0f172a;
+  --border:   rgba(0,255,231,0.18);
+  --accent:   #00ffe7;
+  --accent2:  #4cc9f0;
+  --danger:   #E63946;
+  --warn:     #FFB703;
+  --safe:     #52B788;
+  --muted:    #8288a6;
+  --font:     'JetBrains Mono', monospace;
+  --r:        6px;
+  --glow:     0 0 18px rgba(0,255,231,0.15);
+  --glow-r:   0 0 18px rgba(230,57,70,0.35);
+  --glass-bg: rgba(11,17,32,0.72);
+  --glass-bd: rgba(0,255,231,0.22);
+}
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+html,body { height:100%; background:var(--bg); color:var(--accent); font-family:var(--font);
+            font-size:13px; overflow:hidden; }
+::-webkit-scrollbar { width:6px; } ::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(0,255,231,0.25); border-radius:3px; }
+::selection { background:rgba(0,255,231,0.2); }
+
+/* ── SHELL ── */
+.shell { display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+
+/* ── TOPBAR ── */
+.topbar {
+  display:flex; align-items:center; gap:12px; padding:0 18px;
+  background:rgba(6,11,19,0.97); border-bottom:1px solid var(--border);
+  min-height:52px; flex-shrink:0; z-index:100;
+}
+.logo-mark { font-size:18px; font-weight:700; letter-spacing:3px;
+             background:linear-gradient(90deg,var(--accent),var(--accent2));
+             -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.logo-sub  { font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:1px; }
+.topbar-sep { width:1px; background:var(--border); align-self:stretch; margin:8px 0; }
+.stat-chip { display:flex; flex-direction:column; align-items:center; gap:1px; padding:0 10px; }
+.stat-chip .val { font-size:16px; font-weight:700; color:var(--accent); line-height:1; }
+.stat-chip .lbl { font-size:9px; color:var(--muted); letter-spacing:1px; }
+.tbtn { padding:7px 14px; background:rgba(0,255,231,0.08); border:1px solid var(--border);
+        color:var(--accent); font-family:var(--font); font-size:11px; font-weight:700;
+        letter-spacing:1px; cursor:pointer; border-radius:4px; transition:all .2s; white-space:nowrap; }
+.tbtn:hover { background:rgba(0,255,231,0.18); box-shadow:var(--glow); }
+.tbtn.danger { background:rgba(230,57,70,0.12); border-color:rgba(230,57,70,0.35); color:var(--danger); }
+.tbtn.danger:hover { background:rgba(230,57,70,0.22); box-shadow:var(--glow-r); }
+.role-select { background:rgba(0,255,231,0.07); border:1px solid var(--border);
+               color:var(--accent); font-family:var(--font); font-size:11px;
+               padding:5px 10px; border-radius:4px; cursor:pointer; }
+.role-select option { background:#0b1120; }
+.spacer { flex:1; }
+
+/* ── TABBAR ── */
+.tabbar { display:flex; background:rgba(6,11,19,0.95); border-bottom:1px solid var(--border);
+          padding:0 16px; flex-shrink:0; gap:4px; }
+.tab { padding:10px 18px; font-family:var(--font); font-size:11px; font-weight:700;
+       letter-spacing:1px; cursor:pointer; border:none; background:transparent;
+       color:var(--muted); border-bottom:2px solid transparent; transition:all .2s; }
+.tab:hover { color:var(--accent); }
+.tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+
+/* ── STATUS BAR ── */
+.status-bar { display:flex; align-items:center; gap:10px; padding:5px 16px;
+              background:rgba(0,0,0,0.4); border-bottom:1px solid rgba(0,255,231,0.08);
+              font-size:10px; color:var(--muted); flex-shrink:0; }
+.pulse { width:6px; height:6px; border-radius:50%; background:var(--safe);
+         animation:pulse-anim 1.5s infinite; flex-shrink:0; }
+@keyframes pulse-anim { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(0.7)} }
+
+/* ── CONTENT / PANES ── */
+.content { flex:1; overflow:hidden; position:relative; }
+.pane { display:none; height:100%; overflow:hidden; }
+.pane.active { display:flex; flex-direction:column; }
+
+/* ── BENTO GRID (Tab 1) ── */
+.bento-grid { display:grid; grid-template-columns:340px 1fr 300px;
+              grid-template-rows:1fr auto; gap:10px; padding:10px;
+              height:100%; overflow:hidden; }
+.col-l { display:flex; flex-direction:column; gap:8px; overflow-y:auto; overflow-x:hidden; }
+.col-c { display:flex; flex-direction:column; gap:8px; overflow:hidden; min-height:0; }
+.col-r { display:flex; flex-direction:column; gap:8px; overflow-y:auto; overflow-x:hidden; }
+
+/* ── PANEL ── */
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:var(--r);
+         padding:14px; flex-shrink:0; }
+.panel-hdr { font-size:10px; font-weight:700; letter-spacing:2px; color:var(--muted);
+             margin-bottom:10px; display:flex; align-items:center; gap:8px; }
+.panel-hdr::before { content:''; display:inline-block; width:8px; height:8px;
+                     border-radius:50%; background:var(--accent); }
+
+/* ── TEXTAREA / INPUTS ── */
+.msg-area { width:100%; background:rgba(0,0,0,0.45); border:1px solid var(--border);
+            color:#e2e8f0; font-family:var(--font); font-size:12px; padding:10px;
+            border-radius:4px; resize:none; outline:none; line-height:1.6; height:100px; }
+.msg-area:focus { border-color:var(--accent); box-shadow:var(--glow); }
+.inp-sm { width:100%; background:rgba(0,0,0,0.5); border:1px solid var(--border);
+          color:var(--accent); font-family:var(--font); font-size:11px;
+          padding:6px 9px; border-radius:4px; outline:none; }
+.inp-sm:focus { border-color:var(--accent); }
+.inp-row { display:flex; gap:6px; }
+.inp-row .inp-sm { flex:1; }
+
+/* ── LIVE RISK INDICATOR (Feature 1) ── */
+.live-risk-bar { height:4px; background:rgba(255,255,255,0.06);
+                 border-radius:2px; overflow:hidden; margin:4px 0; }
+.live-risk-fill { height:100%; width:0%; border-radius:2px;
+                  background:var(--safe); transition:width .35s, background .35s; }
+.live-risk-lbl { font-size:9px; color:var(--muted); text-align:right; margin-top:2px; }
+
+/* ── CONFIDENCE SLIDERS (Feature 10) ── */
+.slider-row { display:flex; align-items:center; gap:8px; margin:5px 0; }
+.slider-row label { font-size:10px; color:var(--muted); width:55px; }
+.slider-row input[type=range] { flex:1; -webkit-appearance:none; height:3px;
+  background:rgba(0,255,231,0.2); border-radius:2px; cursor:pointer; }
+.slider-row input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:12px; height:12px; border-radius:50%;
+  background:var(--accent); cursor:pointer; }
+.slider-row .sv { font-size:10px; color:var(--accent); width:28px; text-align:right; }
+
+/* ── TOGGLE SWITCHES ── */
+.tog-row { display:flex; align-items:center; gap:10px; }
+.tog-lbl { font-size:11px; color:var(--muted); flex:1; }
+.toggle { position:relative; width:38px; height:20px; flex-shrink:0; }
+.toggle input { opacity:0; width:0; height:0; }
+.toggle-slider { position:absolute; inset:0; background:rgba(255,255,255,0.1);
+                 border-radius:20px; cursor:pointer; transition:.3s; }
+.toggle-slider::before { content:''; position:absolute; width:14px; height:14px;
+  background:#aaa; border-radius:50%; left:3px; top:3px; transition:.3s; }
+.toggle input:checked + .toggle-slider { background:rgba(0,255,231,0.3); }
+.toggle input:checked + .toggle-slider::before { background:var(--accent); transform:translateX(18px); }
+
+/* ── ANALYZE BUTTON ── */
+#analyzeBtn { width:100%; padding:13px; background:linear-gradient(135deg,rgba(0,255,231,0.15),rgba(0,255,231,0.08));
+  border:1px solid var(--accent); color:var(--accent); font-family:var(--font); font-size:12px;
+  font-weight:700; letter-spacing:2px; cursor:pointer; border-radius:4px; transition:all .25s;
+  position:relative; overflow:hidden; }
+#analyzeBtn:hover:not(:disabled) { background:rgba(0,255,231,0.25); box-shadow:var(--glow); }
+#analyzeBtn:disabled { opacity:.5; cursor:not-allowed; }
+#analyzeBtn::after { content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg,transparent,rgba(0,255,231,0.08),transparent);
+  transform:translateX(-100%); transition:transform .6s; }
+#analyzeBtn:hover::after { transform:translateX(100%); }
+
+/* ── RESULT PANEL ── */
+#resultPanel { display:none; gap:14px; background:var(--panel2);
+               border:1px solid rgba(0,255,231,0.15); border-radius:var(--r);
+               padding:14px; margin-top:6px; }
+.gauge-wrap { position:relative; width:90px; height:90px; flex-shrink:0; }
+.gauge-wrap svg { transform:rotate(-90deg); }
+#gaugeVal { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+            font-size:16px; font-weight:700; color:var(--accent); }
+.verdict { font-size:11px; font-weight:700; letter-spacing:1.5px; padding:4px 10px;
+           border-radius:3px; width:fit-content; }
+.v-sus { color:var(--danger); background:rgba(230,57,70,0.15); border:1px solid rgba(230,57,70,0.3); }
+.v-clean { color:var(--safe); background:rgba(82,183,136,0.12); border:1px solid rgba(82,183,136,0.3); }
+#emojiBar { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.echip { background:rgba(0,255,231,0.08); border:1px solid rgba(0,255,231,0.2);
+         padding:2px 7px; border-radius:3px; font-size:11px; }
+#confExplainer { display:none; font-size:10px; color:var(--muted); margin-top:6px;
+                 background:rgba(0,0,0,0.3); padding:8px; border-radius:4px;
+                 border-left:2px solid var(--accent); line-height:1.7; }
+
+/* ── BULK IMPORTER (Feature 6) ── */
+.drop-zone { border:2px dashed rgba(0,255,231,0.25); border-radius:var(--r);
+             padding:16px; text-align:center; cursor:pointer; transition:.2s;
+             color:var(--muted); font-size:11px; position:relative; }
+.drop-zone:hover, .drop-zone.drag-over { border-color:var(--accent); color:var(--accent);
+                                          background:rgba(0,255,231,0.05); }
+.drop-zone input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+.progress-wrap { background:rgba(255,255,255,0.05); border-radius:3px; height:6px;
+                 overflow:hidden; margin-top:8px; display:none; }
+.progress-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent2));
+                 border-radius:3px; transition:width .3s; }
+#bulkStatus { font-size:10px; color:var(--muted); margin-top:5px; }
+
+/* ── SCENARIO CARDS ── */
+.scenario-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.sc-card { background:rgba(0,0,0,0.4); border:1px solid var(--border); border-radius:4px;
+           padding:10px; cursor:pointer; transition:.2s; }
+.sc-card:hover { border-color:var(--accent); background:rgba(0,255,231,0.06); }
+.sc-card .sc-tag { font-size:9px; font-weight:700; letter-spacing:1px; margin-bottom:4px; }
+.sc-card .sc-txt { font-size:10px; color:var(--muted); line-height:1.5; }
+.sc-tag.sus { color:var(--danger); } .sc-tag.clean { color:var(--safe); }
+
+/* ── D3 NETWORK GRAPH (Feature 2) ── */
+#d3-network { flex:1; background:#060b13; border-radius:var(--r); overflow:hidden; min-height:400px;
+              border:1px solid var(--border); position:relative; cursor:grab; }
+#d3-network:active { cursor:grabbing; }
+#d3-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+            color:var(--muted); font-size:12px; pointer-events:none; }
+.d3-legend { position:absolute; bottom:12px; left:12px; display:flex; flex-direction:column;
+             gap:5px; font-size:10px; color:var(--muted); z-index:5;
+             background:rgba(6,11,19,0.85); padding:8px; border-radius:4px;
+             border:1px solid rgba(0,255,231,0.1); }
+.leg-item { display:flex; align-items:center; gap:6px; }
+.leg-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+
+/* ── THREAT FEED ── */
+.feed-list { display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto; }
+.feed-item { background:rgba(0,0,0,0.4); border-left:3px solid; border-radius:0 4px 4px 0;
+             padding:8px 10px; cursor:pointer; transition:.2s; }
+.feed-item:hover { background:rgba(0,255,231,0.06); }
+.feed-item.sus { border-left-color:var(--danger); }
+.feed-item.clean { border-left-color:var(--safe); }
+.feed-item .fi-route { font-size:10px; color:var(--muted); margin-bottom:3px; }
+.feed-item .fi-msg { font-size:11px; color:#cdd6f4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.feed-item .fi-conf { font-size:10px; font-weight:700; }
+.fi-conf.sus { color:var(--danger); } .fi-conf.clean { color:var(--safe); }
+
+/* ── THRESHOLD SLIDER ── */
+.thresh-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.thresh-row input[type=range] { flex:1; -webkit-appearance:none; height:3px;
+  background:rgba(0,255,231,0.2); border-radius:2px; cursor:pointer; }
+.thresh-row input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+  background:var(--accent); cursor:pointer; }
+
+/* ── AI CHATBOT (Feature 7) ── */
+.chat-panel { display:flex; flex-direction:column; gap:0; }
+.chat-messages { flex:1; max-height:160px; overflow-y:auto; display:flex;
+                 flex-direction:column; gap:6px; margin-bottom:8px; }
+.chat-msg { padding:7px 10px; border-radius:4px; font-size:11px; line-height:1.6; }
+.chat-msg.bot { background:rgba(0,255,231,0.07); border:1px solid rgba(0,255,231,0.15);
+                color:#cdd6f4; border-left:3px solid var(--accent); }
+.chat-msg.user { background:rgba(230,57,70,0.08); border:1px solid rgba(230,57,70,0.2);
+                 color:#e2e8f0; text-align:right; }
+.chat-input-row { display:flex; gap:6px; }
+.chat-input-row input { flex:1; background:rgba(0,0,0,0.5); border:1px solid var(--border);
+  color:var(--accent); font-family:var(--font); font-size:11px; padding:7px 10px; border-radius:4px; outline:none; }
+.chat-input-row input:focus { border-color:var(--accent); }
+.chat-input-row button { padding:7px 12px; background:rgba(0,255,231,0.1);
+  border:1px solid var(--border); color:var(--accent); font-family:var(--font);
+  font-size:10px; cursor:pointer; border-radius:4px; }
+.chat-input-row button:hover { background:rgba(0,255,231,0.2); }
+.chat-typing { font-size:10px; color:var(--muted); font-style:italic; display:none; }
+
+/* ── CUSTODY LOG ── */
+.custody-list { max-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+.custody-entry { font-size:10px; color:var(--muted); padding:4px 8px;
+                 background:rgba(0,0,0,0.3); border-radius:3px;
+                 border-left:2px solid rgba(0,255,231,0.25); }
+.custody-entry.critical { border-left-color:var(--danger); color:#f8a4a8; }
+
+/* ── EMERGING SLANG ── */
+.slang-grid { display:flex; flex-wrap:wrap; gap:5px; max-height:100px; overflow-y:auto; }
+.slang-chip { background:rgba(255,183,3,0.1); border:1px solid rgba(255,183,3,0.25);
+              color:var(--warn); padding:3px 9px; border-radius:12px; font-size:10px; cursor:pointer; }
+.slang-chip:hover { background:rgba(255,183,3,0.2); }
+
+/* ── WATCHLIST ── */
+.wl-item { display:flex; align-items:center; gap:8px; padding:6px 8px;
+           background:rgba(0,0,0,0.3); border-radius:4px; margin-bottom:4px; cursor:pointer; }
+.wl-item:hover { background:rgba(230,57,70,0.08); }
+.wl-dot { width:8px; height:8px; border-radius:50%; background:var(--danger); flex-shrink:0; }
+.wl-id { font-size:11px; color:#e2e8f0; flex:1; }
+.wl-risk { font-size:10px; color:var(--danger); font-weight:700; }
+
+/* ── TIMELINE PANE ── */
+#pane-timeline .content-pad { padding:12px; display:grid;
+  grid-template-columns:1fr 1fr 1fr; grid-template-rows:auto 1fr; gap:10px;
+  height:100%; overflow:hidden; }
+.tl-panel { background:var(--panel); border:1px solid var(--border); border-radius:var(--r); padding:14px; overflow:hidden; }
+.tl-fullwidth { grid-column:1/-1; }
+.node-sel-row { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+.node-sel-row select { flex:1; background:rgba(0,0,0,0.5); border:1px solid var(--border);
+  color:var(--accent); font-family:var(--font); font-size:11px; padding:7px; border-radius:4px; outline:none; }
+.node-sel-row button { padding:7px 14px; background:rgba(0,255,231,0.1);
+  border:1px solid var(--border); color:var(--accent); font-family:var(--font);
+  font-size:11px; cursor:pointer; border-radius:4px; }
+.playback-btn { padding:8px 18px; background:rgba(255,183,3,0.12);
+  border:1px solid rgba(255,183,3,0.3); color:var(--warn); font-family:var(--font);
+  font-size:11px; font-weight:700; cursor:pointer; border-radius:4px; letter-spacing:1px; }
+.playback-btn:hover { background:rgba(255,183,3,0.22); }
+.tl-stat { text-align:center; }
+.tl-stat .big { font-size:28px; font-weight:700; color:var(--danger); }
+.tl-stat .lbl { font-size:10px; color:var(--muted); margin-top:4px; letter-spacing:1px; }
+
+/* ── GLOBAL PANE (Feature 5 — 3D Globe) ── */
+#pane-global .content-pad { display:grid; grid-template-columns:1fr 280px; gap:10px;
+  padding:10px; height:100%; overflow:hidden; }
+#globe-container { background:#060b13; border-radius:var(--r); border:1px solid var(--border);
+                   overflow:hidden; min-height:400px; position:relative; }
+#globe-fallback-map { position:absolute; inset:0; display:none; }
+.globe-side { display:flex; flex-direction:column; gap:8px; overflow-y:auto; }
+.hotspot-item { background:rgba(0,0,0,0.4); border:1px solid var(--border); border-radius:4px;
+                padding:9px 11px; display:flex; align-items:center; gap:8px; cursor:pointer; }
+.hotspot-item:hover { border-color:var(--danger); }
+.hs-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+.hs-city { font-size:11px; flex:1; }
+.hs-pct { font-size:11px; font-weight:700; }
+
+/* ── GLASSMORPHISM DOSSIER MODAL (Feature 3) ── */
+#dossier-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75);
+                   backdrop-filter:blur(8px); z-index:1000; overflow-y:auto;
+                   padding:20px; align-items:flex-start; justify-content:center; }
+#dossier-overlay.open { display:flex; }
+.dossier-modal {
+  width:min(780px,95vw); background:var(--glass-bg); border:1px solid var(--glass-bd);
+  border-radius:12px; backdrop-filter:blur(20px); box-shadow:0 24px 80px rgba(0,0,0,0.6),
+  0 0 40px rgba(0,255,231,0.08), inset 0 1px 0 rgba(255,255,255,0.05);
+  overflow:hidden; animation:modal-in .3s ease;
+}
+@keyframes modal-in { from{opacity:0;transform:translateY(-20px) scale(0.97)} to{opacity:1;transform:none} }
+.dos-header { background:linear-gradient(135deg,#0f172a,#0a0f1e);
+              border-bottom:1px solid var(--border); padding:18px 22px;
+              display:flex; align-items:flex-start; justify-content:space-between; }
+.dos-title { font-size:11px; font-weight:700; letter-spacing:2px; color:var(--muted); margin-bottom:4px; }
+.dos-node  { font-size:22px; font-weight:700; color:var(--accent); }
+.dos-role  { font-size:10px; padding:3px 10px; border-radius:12px; margin-top:5px; width:fit-content; font-weight:700; letter-spacing:1px; }
+.dos-role.dealer { background:rgba(230,57,70,0.2); color:var(--danger); border:1px solid rgba(230,57,70,0.35); }
+.dos-role.buyer  { background:rgba(72,149,239,0.2); color:var(--accent2); border:1px solid rgba(72,149,239,0.3); }
+.dos-role.unknown{ background:rgba(0,255,231,0.1);  color:var(--accent);  border:1px solid var(--border); }
+.dos-close { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.1);
+             color:#cdd6f4; width:32px; height:32px; border-radius:6px;
+             cursor:pointer; font-size:16px; display:flex; align-items:center; justify-content:center; }
+.dos-close:hover { background:rgba(230,57,70,0.2); color:var(--danger); }
+.dos-body { padding:18px 22px; }
+.dos-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }
+.dos-stat { background:rgba(0,0,0,0.35); border:1px solid rgba(0,255,231,0.12);
+            border-radius:6px; padding:10px; text-align:center; }
+.dos-stat .dsv { font-size:20px; font-weight:700; color:var(--accent); }
+.dos-stat .dsl { font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:2px; }
+.dos-summary { background:rgba(0,0,0,0.3); border-left:3px solid var(--accent);
+               padding:12px; border-radius:0 6px 6px 0; font-size:11px;
+               color:#cdd6f4; line-height:1.8; margin-bottom:14px; }
+.dos-sec { font-size:10px; font-weight:700; letter-spacing:1.5px; color:var(--muted);
+           margin-bottom:8px; margin-top:14px; }
+.dos-tag  { background:rgba(0,255,231,0.08); border:1px solid var(--border);
+            color:var(--accent); padding:3px 9px; border-radius:3px; font-size:10px; }
+.dos-link { display:flex; align-items:center; gap:8px; padding:7px 10px;
+            background:rgba(230,57,70,0.07); border:1px solid rgba(230,57,70,0.2);
+            border-radius:4px; margin-bottom:5px; font-size:10px; }
+.dos-wallet { font-size:9px; background:rgba(255,183,3,0.1); border:1px solid rgba(255,183,3,0.2);
+              color:var(--warn); padding:4px 9px; border-radius:3px; word-break:break-all; margin-bottom:4px; }
+.dos-msg-item { background:rgba(0,0,0,0.35); border:1px solid rgba(0,255,231,0.1);
+                border-radius:4px; padding:8px; margin-bottom:5px; font-size:10px;
+                color:#cdd6f4; line-height:1.6; }
+.dos-msg-meta { font-size:9px; color:var(--muted); margin-top:3px; }
+.dos-footer { padding:14px 22px; border-top:1px solid rgba(0,255,231,0.1);
+              display:flex; gap:8px; background:rgba(0,0,0,0.2); }
+.dos-footer button { padding:8px 16px; font-family:var(--font); font-size:10px;
+                     font-weight:700; cursor:pointer; border-radius:4px;
+                     letter-spacing:1px; border:1px solid; transition:.2s; }
+.dos-btn-primary { background:rgba(0,255,231,0.12); border-color:var(--border); color:var(--accent); }
+.dos-btn-primary:hover { background:rgba(0,255,231,0.22); }
+.dos-btn-danger { background:rgba(230,57,70,0.12); border-color:rgba(230,57,70,0.3); color:var(--danger); }
+.dos-btn-danger:hover { background:rgba(230,57,70,0.22); }
+
+/* ── TOAST ── */
+.toast { position:fixed; bottom:22px; right:22px; background:var(--panel2);
+         border:1px solid var(--border); border-radius:6px; padding:12px 18px;
+         font-size:11px; color:var(--accent); z-index:9999; opacity:0;
+         transform:translateY(12px); transition:.35s; pointer-events:none; max-width:300px; }
+.toast.show { opacity:1; transform:none; }
+
+/* ── BOTTOM ROW (full-width) ── */
+.bottom-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;
+              padding:0 10px 8px; flex-shrink:0; }
+
+/* ── PRINT STYLES ── */
+@media print {
+  #printable-report-template { display:block !important; }
+  .shell, #dossier-overlay { display:none !important; }
+}
+#printable-report-template { display:none; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ════════════ TOPBAR ════════════ -->
+  <div class="topbar">
+    <div>
+      <div class="logo-mark">◈ WHISPERNET</div>
+      <div class="logo-sub">INTELLIGENCE COMMAND v3.0</div>
+    </div>
+    <div class="topbar-sep"></div>
+    <!-- Feature 9: Role selector -->
+    <select class="role-select" id="roleSelector" onchange="applyRole(this.value)">
+      <option value="analyst">◉ ANALYST</option>
+      <option value="admin">◈ ADMIN</option>
+      <option value="viewer">◎ VIEWER</option>
+    </select>
+    <div class="topbar-sep"></div>
+    <div class="stat-chip"><div class="val" id="sc-analyzed">0</div><div class="lbl">ANALYZED</div></div>
+    <div class="stat-chip"><div class="val" id="sc-flagged" style="color:var(--danger)">0</div><div class="lbl">FLAGGED</div></div>
+    <div class="stat-chip"><div class="val" id="sc-nodes">0</div><div class="lbl">NODES</div></div>
+    <div class="stat-chip"><div class="val" id="sc-wallets" style="color:var(--warn)">0</div><div class="lbl">WALLETS</div></div>
+    <div class="spacer"></div>
+    <button class="tbtn" onclick="generatePDF()">✦ REPORT</button>
+    <button class="tbtn" id="resetBtn">⟳ RESET</button>
+  </div>
+
+  <!-- ════════════ TABBAR ════════════ -->
+  <div class="tabbar">
+    <button class="tab active" onclick="showTab('main',this)">⬡ COMMAND CENTER</button>
+    <button class="tab" onclick="showTab('timeline',this)">⟡ TIMELINE PATTERNS</button>
+    <button class="tab" onclick="showTab('global',this)">⊕ GLOBAL RISK VIEW</button>
+  </div>
+
+  <!-- ════════════ STATUS BAR ════════════ -->
+  <div class="status-bar">
+    <div class="pulse"></div>
+    <span>SYSTEM ONLINE</span>
+    <div class="topbar-sep" style="height:12px;margin:0;"></div>
+    <span>ENGINE: <span style="color:var(--accent)">WhisperNet Ensemble Core</span></span>
+    <div class="topbar-sep" style="height:12px;margin:0;"></div>
+    <span id="wsStatus" style="color:var(--muted)">WEBSOCKET: CONNECTING…</span>
+    <div class="topbar-sep" style="height:12px;margin:0;"></div>
+    <span>ROLE: <span id="roleDisplay" style="color:var(--warn)">ANALYST</span></span>
+    <div class="spacer"></div>
+    <span id="clockDisplay" style="color:var(--muted)"></span>
+  </div>
+
+  <!-- ════════════ CONTENT ════════════ -->
+  <div class="content">
+
+    <!-- ══ TAB 1: COMMAND CENTER ══ -->
+    <div id="pane-main" class="pane active">
+      <div class="bento-grid">
+
+        <!-- LEFT COLUMN -->
+        <div class="col-l">
+
+          <!-- Payload Scanner -->
+          <div class="panel">
+            <div class="panel-hdr">PAYLOAD SCANNER</div>
+            <textarea id="message" class="msg-area" placeholder="INPUT INTERCEPTED TRANSMISSION…&#10;Press Ctrl+Enter to analyze"></textarea>
+            <!-- Feature 1: Live Risk Bar -->
+            <div class="live-risk-bar"><div class="live-risk-fill" id="liveRiskFill"></div></div>
+            <div class="live-risk-lbl" id="liveRiskLbl">LIVE SCAN: IDLE</div>
+
+            <!-- Feature 10: Calibration Sliders -->
+            <div class="panel-hdr" style="margin-top:10px;margin-bottom:6px">WEIGHT CALIBRATION</div>
+            <div class="slider-row">
+              <label>BERT</label>
+              <input type="range" id="wBert" min="0" max="100" value="30" oninput="updateWeight('bert',this.value)">
+              <span class="sv" id="wBertV">30%</span>
+            </div>
+            <div class="slider-row">
+              <label>SLANG</label>
+              <input type="range" id="wSlang" min="0" max="100" value="40" oninput="updateWeight('slang',this.value)">
+              <span class="sv" id="wSlangV">40%</span>
+            </div>
+            <div class="slider-row">
+              <label>EMOJI</label>
+              <input type="range" id="wEmoji" min="0" max="100" value="30" oninput="updateWeight('emoji',this.value)">
+              <span class="sv" id="wEmojiV">30%</span>
+            </div>
+          </div>
+
+          <!-- Sender/Receiver + Toggles -->
+          <div class="panel">
+            <div class="panel-hdr">TRANSMISSION META</div>
+            <div class="inp-row" style="margin-bottom:8px">
+              <input id="senderInput" type="text" class="inp-sm" placeholder="SENDER alias (opt)">
+              <input id="receiverInput" type="text" class="inp-sm" placeholder="RECEIVER alias (opt)">
+            </div>
+            <div class="tog-row" style="margin-bottom:8px">
+              <span class="tog-lbl">CONTEXT MODE — Enhanced Pattern Analysis</span>
+              <label class="toggle"><input type="checkbox" id="ctxMode"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="tog-row" style="margin-bottom:12px">
+              <span class="tog-lbl">ADV OBFUSCATION — Leet-speak / Encoding</span>
+              <label class="toggle"><input type="checkbox" id="advMode"><span class="toggle-slider"></span></label>
+            </div>
+            <button id="analyzeBtn">◈ ANALYZE TRANSMISSION</button>
+          </div>
+
+          <!-- Result Panel -->
+          <div id="resultPanel">
+            <div class="gauge-wrap">
+              <svg width="90" height="90" viewBox="0 0 90 90">
+                <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+                <circle id="gFill" cx="45" cy="45" r="38" fill="none" stroke="var(--accent)"
+                        stroke-width="8" stroke-dasharray="0 314" stroke-linecap="round"/>
+              </svg>
+              <div id="gaugeVal">0%</div>
+            </div>
+            <div style="flex:1">
+              <div id="verdict" class="verdict v-clean">AWAITING ANALYSIS</div>
+              <div id="emojiBar"></div>
+              <div id="confExplainer"></div>
+            </div>
+          </div>
+
+          <!-- Feature 6: Bulk Importer -->
+          <div class="panel">
+            <div class="panel-hdr">BULK LOG IMPORTER</div>
+            <div class="drop-zone" id="dropZone">
+              <input type="file" id="bulkFile" accept=".txt,.csv,.log" onchange="handleBulkFile(this.files[0])">
+              ⬆ DROP .txt/.csv LOG FILE<br>
+              <span style="font-size:10px;color:var(--muted)">Each line analyzed independently</span>
+            </div>
+            <div class="progress-wrap" id="progressWrap">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div id="bulkStatus"></div>
+          </div>
+
+          <!-- Scenarios -->
+          <div class="panel">
+            <div class="panel-hdr">SCENARIO FIRE</div>
+            <div class="scenario-grid">
+              <div class="sc-card" onclick="fireScenario('need 2 kilos by friday, dm for prices. wickr: shadow99. btc only.',false)">
+                <div class="sc-tag sus">HIGH RISK</div>
+                <div class="sc-txt">Drug supply chain coordination intercept</div>
+              </div>
+              <div class="sc-card" onclick="fireScenario('Can you pick up the groceries? We need milk and eggs.',false)">
+                <div class="sc-tag clean">CLEAN</div>
+                <div class="sc-txt">Routine civilian communication</div>
+              </div>
+              <div class="sc-card" onclick="fireScenario('fresh pack arrived. snow and ice. fire quality. re-up tonight at the usual spot.',true)">
+                <div class="sc-tag sus">CRITICAL</div>
+                <div class="sc-txt">Multi-substance supply drop (ctx mode)</div>
+              </div>
+              <div class="sc-card" onclick="fireScenario('The meeting is scheduled for 3PM in room B4. Please bring all reports.',false)">
+                <div class="sc-tag clean">BENIGN</div>
+                <div class="sc-txt">Corporate communication baseline</div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /col-l -->
+
+        <!-- CENTER COLUMN — D3 Graph (Feature 2) -->
+        <div class="col-c">
+          <div class="panel" style="display:flex;align-items:center;justify-content:space-between;flex-shrink:0;padding:10px 14px">
+            <div class="panel-hdr" style="margin:0">NEURAL TOPOLOGY MAP</div>
+            <div style="display:flex;gap:6px">
+              <button class="tbtn" style="font-size:10px;padding:5px 10px" onclick="updateD3Graph()">⟳ REFRESH</button>
+              <button class="tbtn" style="font-size:10px;padding:5px 10px" onclick="exportGraphPNG()">↓ PNG</button>
+            </div>
+          </div>
+          <div id="d3-network" style="flex:1;position:relative;">
+            <div id="d3-empty">[ ANALYZE A TRANSMISSION TO BUILD NETWORK ]</div>
+            <div class="d3-legend">
+              <div class="leg-item"><div class="leg-dot" style="background:#E63946"></div>DEALER</div>
+              <div class="leg-item"><div class="leg-dot" style="background:#FFB703"></div>SUPPLIER</div>
+              <div class="leg-item"><div class="leg-dot" style="background:#4895EF"></div>BUYER</div>
+              <div class="leg-item"><div class="leg-dot" style="background:rgba(255,255,0,0.7)"></div>PREDICTED</div>
+            </div>
+          </div>
+        </div><!-- /col-c -->
+
+        <!-- RIGHT COLUMN -->
+        <div class="col-r">
+
+          <!-- Threat Feed (Feature 4 WebSocket) -->
+          <div class="panel">
+            <div class="panel-hdr" style="justify-content:space-between">
+              LIVE THREAT FEED
+              <div class="thresh-row" style="margin:0;gap:6px">
+                <span style="font-size:9px;color:var(--muted)">THRESH</span>
+                <input type="range" min="0" max="100" value="50" id="threshSlider"
+                       style="width:80px" oninput="threshLbl.textContent=this.value+'%';updateThreatFeed()">
+                <span id="threshLbl" style="font-size:9px;color:var(--accent);min-width:26px">50%</span>
+              </div>
+            </div>
+            <div class="feed-list" id="feedList"></div>
+          </div>
+
+          <!-- AI Chatbot (Feature 7) -->
+          <div class="panel chat-panel">
+            <div class="panel-hdr">AI ASSISTANT (WhisperNet AI)</div>
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-msg bot">WhisperNet AI online. Ask me about risks, nodes, wallets or statistics.</div>
+            </div>
+            <div class="chat-typing" id="chatTyping">AI is analyzing…</div>
+            <div class="chat-input-row">
+              <input id="chatInput" placeholder="Ask WhisperNet AI…" onkeydown="if(event.key==='Enter')sendChat()">
+              <button onclick="sendChat()">SEND</button>
+            </div>
+          </div>
+
+          <!-- Watchlist -->
+          <div class="panel">
+            <div class="panel-hdr" style="justify-content:space-between">
+              SUSPECT WATCHLIST <span id="wlCount" style="color:var(--danger)">0</span>
+            </div>
+            <div id="watchlistPanel"></div>
+          </div>
+
+        </div><!-- /col-r -->
+      </div><!-- /bento-grid -->
+
+      <!-- BOTTOM ROW -->
+      <div class="bottom-row">
+        <div class="panel" style="padding:10px 14px">
+          <div class="panel-hdr">CHAIN OF CUSTODY LOG</div>
+          <div class="custody-list" id="custodyLog"></div>
+        </div>
+        <div class="panel" style="padding:10px 14px">
+          <div class="panel-hdr">EMERGING VOCABULARY</div>
+          <div class="slang-grid" id="slangGrid"></div>
+        </div>
+        <div class="panel" style="padding:10px 14px">
+          <div class="panel-hdr">SEIZURE ESTIMATOR</div>
+          <div style="text-align:center;padding:8px 0">
+            <div style="font-size:22px;font-weight:700;color:var(--warn)">₹<span id="seizureVal">0</span></div>
+            <div style="font-size:9px;color:var(--muted);margin-top:4px">EST. ASSET VALUE</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /pane-main -->
+
+    <!-- ══ TAB 2: TIMELINE ══ -->
+    <div id="pane-timeline" class="pane">
+      <div class="content-pad" style="padding:10px;display:grid;grid-template-rows:auto 1fr 1fr;grid-template-columns:1fr 1fr 1fr;gap:10px;height:100%;overflow:hidden">
+
+        <div class="tl-panel" style="grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:10px 14px">
+          <div class="panel-hdr" style="margin:0;flex:1">PATTERN ANALYSIS — NODE FOCUS</div>
+          <div class="node-sel-row" style="margin:0">
+            <select id="tlNodeSelect" style="background:rgba(0,0,0,0.5);border:1px solid var(--border);color:var(--accent);font-family:var(--font);font-size:11px;padding:6px 10px;border-radius:4px;outline:none">
+              <option value="">— SELECT NODE —</option>
+            </select>
+            <button class="tbtn" style="font-size:10px" onclick="loadTimeline()">LOAD</button>
+          </div>
+          <!-- Feature 8: Animated Playback -->
+          <button class="playback-btn" id="playbackBtn" onclick="startPlayback()">▶ REPLAY INTEL</button>
+          <div class="tl-stat"><div class="big" id="tlFlagged">0</div><div class="lbl">FLAGGED</div></div>
+          <div class="tl-stat" style="margin-left:10px"><div class="big" id="tlTension" style="color:var(--warn)">0</div><div class="lbl">TENSION</div></div>
+          <div class="tl-stat" style="margin-left:10px"><div class="big" id="tlVelocity" style="color:var(--safe)">0</div><div class="lbl">VELOCITY</div></div>
+        </div>
+
+        <div class="tl-panel" style="overflow:hidden"><canvas id="dailyChart"></canvas></div>
+        <div class="tl-panel" style="overflow:hidden"><canvas id="hourlyChart"></canvas></div>
+        <div class="tl-panel" style="overflow:hidden"><canvas id="heatmapChart"></canvas></div>
+        <div class="tl-panel tl-fullwidth" style="overflow:hidden"><canvas id="playbackChart"></canvas></div>
+
+      </div>
+    </div>
+
+    <!-- ══ TAB 3: GLOBAL RISK VIEW (Feature 5) ══ -->
+    <div id="pane-global" class="pane">
+      <div class="content-pad" style="padding:10px;display:grid;grid-template-columns:1fr 280px;gap:10px;height:100%;overflow:hidden">
+        <div id="globe-container">
+          <div id="globe-fallback-map"></div>
+        </div>
+        <div class="globe-side">
+          <div class="panel" style="padding:10px 14px">
+            <div class="panel-hdr">GLOBAL HOTSPOTS</div>
+            <div id="hotspotList"></div>
+          </div>
+          <div class="panel" style="padding:10px 14px">
+            <div class="panel-hdr">LIVE GEO-EVENTS</div>
+            <div id="geoFeed" style="font-size:10px;color:var(--muted);max-height:200px;overflow-y:auto"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /shell -->
+
+<!-- ════ DOSSIER MODAL (Feature 3: Glassmorphism) ════ -->
+<div id="dossier-overlay">
+  <div class="dossier-modal">
+    <div class="dos-header">
+      <div>
+        <div class="dos-title">INTELLIGENCE DOSSIER — CLASSIFIED</div>
+        <div class="dos-node" id="dosNode">—</div>
+        <div class="dos-role unknown" id="dosRole">UNKNOWN</div>
+      </div>
+      <button class="dos-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="dos-body">
+      <div class="dos-grid">
+        <div class="dos-stat"><div class="dsv" id="dosRiskEv">0</div><div class="dsl">RISK EVENTS</div></div>
+        <div class="dos-stat"><div class="dsv" id="dosCentrality">0.00</div><div class="dsl">CENTRALITY</div></div>
+        <div class="dos-stat"><div class="dsv" id="dosMsgCt">0</div><div class="dsl">INTERCEPTS</div></div>
+        <div class="dos-stat"><div class="dsv" id="dosWalletCt" style="color:var(--warn)">0</div><div class="dsl">WALLETS</div></div>
+      </div>
+      <div class="dos-sec">AI EXECUTIVE SUMMARY</div>
+      <div class="dos-summary" id="dosSummary">Loading…</div>
+      <div class="dos-sec">SLANG FINGERPRINT</div>
+      <div id="dosFP" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px"></div>
+      <div class="dos-sec">CRYPTO WALLETS</div>
+      <div id="dosWallets" style="margin-bottom:12px"></div>
+      <div class="dos-sec">LINKED IDENTITIES</div>
+      <div id="dosLinks" style="margin-bottom:12px"></div>
+      <div class="dos-sec">RECENT INTERCEPTS</div>
+      <div id="dosMsgs"></div>
+    </div>
+    <div class="dos-footer">
+      <button class="dos-btn-primary" onclick="generatePDF()">✦ GENERATE DOSSIER PDF</button>
+      <button class="dos-btn-primary" id="dosIdMatch">⟳ IDENTITY MATCH</button>
+      <div style="flex:1"></div>
+      <button class="dos-btn-danger" onclick="closeModal()">✕ CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════ TOAST ════ -->
+<div class="toast" id="toast"></div>
+
+<!-- ════ PRINTABLE PDF TEMPLATE ════ -->
+<div id="printable-report-template">
+  <div style="background:#0a0f1e;color:#00ffe7;padding:25px;border-bottom:5px solid #E63946;margin-bottom:20px">
+    <h1 style="margin:0;font-size:22px;letter-spacing:2px;font-family:'JetBrains Mono',monospace">OFFICIAL INTELLIGENCE BRIEF — WHISPERNET v3.0</h1>
+    <p style="color:#ff4d4d;font-weight:bold;margin:5px 0 0;font-size:11px">CLASSIFICATION: TOP SECRET // AUTHORIZED PERSONNEL ONLY</p>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:11px;border:1px solid #ddd;padding:12px;margin-bottom:20px;font-family:monospace">
+    <div><b style="color:#E63946">TEAM:</b> LUMINA_HERS</div>
+    <div id="pdf-datestamp"><b style="color:#E63946">GENERATED:</b> —</div>
+    <div><b style="color:#E63946">ENGINE:</b> WhisperNet Ensemble Core</div>
+    <div id="pdf-hash"><b style="color:#E63946">HASH:</b> —</div>
+  </div>
+  <div style="margin-top:20px">
+    <h2 style="font-size:14px;border-bottom:2px solid #0a0f1e;padding-bottom:5px;font-family:monospace">SECTION 1: LIVE STATISTICS</h2>
+    <div id="pdf-stats" style="background:#f9f9f9;padding:12px;border-left:4px solid #0a0f1e;font-size:11px;font-family:monospace;line-height:1.8"></div>
+  </div>
+  <div style="margin-top:20px">
+    <h2 style="font-size:14px;border-bottom:2px solid #0a0f1e;padding-bottom:5px;font-family:monospace">SECTION 2: NETWORK GRAPH CAPTURE</h2>
+    <div id="pdf-graph-div" style="border:2px dashed #333;padding:10px;min-height:200px;background:#fafafa"></div>
+  </div>
+  <div style="margin-top:20px">
+    <h2 style="font-size:14px;border-bottom:2px solid #0a0f1e;padding-bottom:5px;font-family:monospace">SECTION 3: FLAGGED INTERCEPTS</h2>
+    <div id="pdf-logs" style="font-size:10px;font-family:monospace"></div>
+  </div>
+  <div style="margin-top:30px;border-top:1px solid #ddd;padding-top:12px;font-size:10px;color:#777;text-align:center;font-family:monospace">
+    WhisperNet NLP Intelligence Platform — Siddaganga Institute of Technology · AI &amp; DS Division
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════ -->
+<script>
+// ── GLOBALS ──────────────────────────────────────────────────────────────────
+let d3Svg = null, d3Sim = null, d3LinkSel = null, d3NodeSel = null, d3GraphData = {nodes:[],links:[]};
+let dailyChart = null, hourlyChart = null, heatmapChart = null, playbackChart = null;
+let leafletMap = null, heatLayer = null, mapReady = false;
+let globeInstance = null, globeReady = false;
+let latestAlerts = [], custodyEntries = [], suspectWatchlist = [];
+let liveTypingTimer = null;
+let calWeights = {bert:0.30, slang:0.40, emoji:0.30};
+let wsSocket = null;
+let playbackTimer = null, playbackIdx = 0, playbackData = [];
+
+const CHART_DEFAULTS = {
+  color: '#00ffe7',
+  grid:  'rgba(0,255,231,0.08)',
+  tick:  {color:'#8288a6', font:{family:'JetBrains Mono',size:10}},
+  font:  {family:'JetBrains Mono', size:11}
+};
+
+// ════════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', function() {
+  initWebSocket();
+  initD3Graph();
+  updateThreatFeed();
+  updateStats();
+  renderCustody();
+  setInterval(updateThreatFeed, 8000);
+  setInterval(updateStats, 10000);
+  setInterval(updateSlangGrid, 15000);
+  setInterval(updateClock, 1000);
+
+  // Keyboard shortcut
+  document.getElementById('message').addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key==='Enter') document.getElementById('analyzeBtn').click();
+  });
+
+  // Feature 1: Live typing scanner
+  document.getElementById('message').addEventListener('input', function() {
+    clearTimeout(liveTypingTimer);
+    const val = this.value.trim();
+    if (!val) { setLiveRisk(0, 'IDLE'); return; }
+    setLiveRisk(-1, 'SCANNING…');
+    liveTypingTimer = setTimeout(() => runLiveScan(val), 420);
+  });
+
+  // Drag-and-drop for bulk importer
+  const dz = document.getElementById('dropZone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) handleBulkFile(e.dataTransfer.files[0]);
+  });
+
+  // Clock
+  updateClock();
+});
+
+// ── CLOCK ──
+function updateClock() {
+  const el = document.getElementById('clockDisplay');
+  if (el) el.textContent = new Date().toLocaleTimeString('en-IN',{hour12:false});
+}
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 4: WEBSOCKET
+// ════════════════════════════════════════════════════════════════
+function initWebSocket() {
+  try {
+    wsSocket = io({ transports:['websocket','polling'] });
+    wsSocket.on('connect', () => {
+      document.getElementById('wsStatus').textContent = 'WEBSOCKET: LIVE';
+      document.getElementById('wsStatus').style.color = 'var(--safe)';
+    });
+    wsSocket.on('disconnect', () => {
+      document.getElementById('wsStatus').textContent = 'WEBSOCKET: OFFLINE';
+      document.getElementById('wsStatus').style.color = 'var(--danger)';
+    });
+    wsSocket.on('new_message', data => {
+      // Real-time feed injection
+      injectFeedItem(data);
+      updateStats();
+      updateD3Graph();
+      if (data.label === 'Suspicious') {
+        addCustodyEntry(`REAL-TIME ALERT — ${data.sender} ➔ ${data.receiver} [${Math.round(data.confidence)}%]`, true);
+      }
+    });
+  } catch(e) {
+    document.getElementById('wsStatus').textContent = 'WEBSOCKET: UNAVAILABLE';
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 1: LIVE TYPING SCANNER
+// ════════════════════════════════════════════════════════════════
+function setLiveRisk(conf, label) {
+  const fill = document.getElementById('liveRiskFill');
+  const lbl  = document.getElementById('liveRiskLbl');
+  if (conf < 0) { fill.style.width='100%'; fill.style.background='rgba(255,183,3,0.5)';
+                  lbl.textContent='LIVE SCAN: '+label; return; }
+  fill.style.width = conf+'%';
+  fill.style.background = conf>=70 ? 'var(--danger)' : conf>=40 ? 'var(--warn)' : 'var(--safe)';
+  lbl.textContent = `LIVE SCAN: ${conf}% — ${label}`;
+  lbl.style.color = conf>=70 ? 'var(--danger)' : conf>=40 ? 'var(--warn)' : 'var(--muted)';
+}
+
+async function runLiveScan(msg) {
+  try {
+    const res = await fetch('/quick_scan', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message:msg, weights:calWeights})
+    });
+    const d = await res.json();
+    setLiveRisk(Math.round(d.confidence), d.label.toUpperCase());
+  } catch(e) { setLiveRisk(0,'ERROR'); }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 10: CALIBRATION WEIGHTS
+// ════════════════════════════════════════════════════════════════
+function updateWeight(key, val) {
+  const v = parseInt(val);
+  calWeights[key] = v/100;
+  document.getElementById('w'+key.charAt(0).toUpperCase()+key.slice(1)+'V').textContent = v+'%';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  CORE ANALYZE BUTTON
+// ════════════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', function() {
+  document.getElementById('analyzeBtn').addEventListener('click', async function() {
+    const message = document.getElementById('message').value.trim();
+    if (!message) { showToast('⚠ Enter a message to analyze.'); return; }
+    const btn = this; btn.disabled=true; btn.textContent='◈ ANALYZING…';
+    try {
+      const res = await fetch('/analyze', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({
+          message,
+          sender:   document.getElementById('senderInput').value.trim(),
+          receiver: document.getElementById('receiverInput').value.trim(),
+          context_mode: document.getElementById('ctxMode').checked,
+          adv_mode:     document.getElementById('advMode').checked,
+          weights:      calWeights
+        })
+      });
+      if (!res.ok) throw new Error('HTTP '+res.status);
+      const d = await res.json();
+
+      // Gauge
+      const conf  = d.confidence||0;
+      const fill  = (conf/100)*314;
+      const gFill = document.getElementById('gFill');
+      gFill.setAttribute('stroke-dasharray', fill+' 314');
+      const isSus = d.label==='Suspicious';
+      gFill.setAttribute('stroke', isSus ? '#E63946' : '#52B788');
+      const gv = document.getElementById('gaugeVal');
+      gv.textContent = Math.round(conf)+'%';
+      gv.style.color = isSus ? 'var(--danger)' : 'var(--safe)';
+
+      // Result panel
+      document.getElementById('resultPanel').style.display='flex';
+      const v = document.getElementById('verdict');
+      v.className = 'verdict '+(isSus?'v-sus':'v-clean');
+      v.textContent = isSus ? '⚠ CRITICAL RISK DETECTED' : '✔ TRANSMISSION CLEAN';
+
+      // Emoji
+      document.getElementById('emojiBar').innerHTML =
+        (d.emoji_hits||[]).map(([e,l])=>`<div class="echip">${e} ${l}</div>`).join('');
+
+      // XAI factors
+      const ce = document.getElementById('confExplainer');
+      if (d.factors&&d.factors.length) {
+        ce.style.display='block';
+        ce.innerHTML = '<b style="color:var(--accent)">XAI BREAKDOWN</b><br>'+
+          d.factors.map(f=>`• ${f}`).join('<br>');
+      } else { ce.style.display='none'; }
+
+      // Custody
+      const snip = message.length>45?message.slice(0,45)+'…':message;
+      addCustodyEntry(`${isSus?'CRITICAL':'ANALYZED'} — "${snip}" → ${d.label} (${Math.round(conf)}%)`, isSus);
+
+      // Stats & graph
+      await Promise.all([updateThreatFeed(), updateStats(), updateD3Graph()]);
+      await updateSlangGrid();
+      populateTlNodes();
+
+      // Update seizure
+      const seizureEl = document.getElementById('seizureVal');
+      if (seizureEl) {
+        const cur = parseInt(seizureEl.textContent.replace(/,/g,''))||0;
+        const add = d.message_obj?.seizure_value||0;
+        seizureEl.textContent = (cur+add).toLocaleString('en-IN');
+      }
+
+      if (isSus) {
+        showToast('🚨 CRITICAL TRANSMISSION FLAGGED');
+        setLiveRisk(conf, 'FLAGGED');
+      } else {
+        setLiveRisk(conf, 'CLEAN');
+      }
+    } catch(e) { showToast('Analysis error: '+e.message); }
+    btn.disabled=false; btn.textContent='◈ ANALYZE TRANSMISSION';
+  });
+});
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 2: D3 FORCE GRAPH
+// ════════════════════════════════════════════════════════════════
+function initD3Graph() {
+  const container = document.getElementById('d3-network');
+  if (!container || typeof d3 === 'undefined') return;
+  const W = container.clientWidth||700;
+  const H = container.clientHeight||450;
+
+  d3Svg = d3.select('#d3-network').append('svg')
+    .attr('width','100%').attr('height','100%')
+    .style('background','transparent');
+
+  const defs = d3Svg.append('defs');
+  // Glow filter
+  const filt = defs.append('filter').attr('id','d3glow').attr('x','-50%').attr('y','-50%').attr('width','200%').attr('height','200%');
+  filt.append('feGaussianBlur').attr('stdDeviation','4').attr('result','cb');
+  const fm = filt.append('feMerge'); fm.append('feMergeNode').attr('in','cb'); fm.append('feMergeNode').attr('in','SourceGraphic');
+  // Arrow markers
+  const mkrBlue = defs.append('marker').attr('id','arrBlue').attr('viewBox','-0 -5 10 10').attr('refX',22).attr('refY',0)
+    .attr('orient','auto').attr('markerWidth',6).attr('markerHeight',6);
+  mkrBlue.append('path').attr('d','M 0,-5 L 10,0 L 0,5').attr('fill','#1f6feb');
+  const mkrRed = defs.append('marker').attr('id','arrRed').attr('viewBox','-0 -5 10 10').attr('refX',22).attr('refY',0)
+    .attr('orient','auto').attr('markerWidth',6).attr('markerHeight',6);
+  mkrRed.append('path').attr('d','M 0,-5 L 10,0 L 0,5').attr('fill','#E63946');
+  const mkrYel = defs.append('marker').attr('id','arrYel').attr('viewBox','-0 -5 10 10').attr('refX',22).attr('refY',0)
+    .attr('orient','auto').attr('markerWidth',6).attr('markerHeight',6);
+  mkrYel.append('path').attr('d','M 0,-5 L 10,0 L 0,5').attr('fill','#FFFF00');
+
+  const g = d3Svg.append('g').attr('class','d3-main');
+  d3LinkSel = g.append('g').attr('class','links');
+  d3NodeSel = g.append('g').attr('class','nodes');
+
+  const zoom = d3.zoom().scaleExtent([0.15,6]).on('zoom', ev => g.attr('transform', ev.transform));
+  d3Svg.call(zoom);
+
+  d3Sim = d3.forceSimulation()
+    .force('link', d3.forceLink().id(d=>d.id).distance(130).strength(0.5))
+    .force('charge', d3.forceManyBody().strength(-280))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collision', d3.forceCollide().radius(d=>20+d.risk*4));
+}
+
+async function updateD3Graph() {
+  if (!d3Sim) initD3Graph();
+  try {
+    const res = await fetch('/graph_json');
+    const data = await res.json();
+    d3GraphData = data;
+    if (!data.nodes||!data.nodes.length) return;
+    document.getElementById('d3-empty').style.display='none';
+
+    // Links
+    const linkData = data.links;
+    const linkSel = d3LinkSel.selectAll('.d3link').data(linkData, d=>`${d.source.id||d.source}|${d.target.id||d.target}`);
+    linkSel.enter().append('line').attr('class','d3link')
+      .attr('stroke-width', d=>1+Math.min((d.total||0),5)*0.4)
+      .attr('stroke-opacity',0.7)
+      .merge(linkSel)
+      .attr('stroke', d=>d.predicted?'#FFFF00':d.suspicious>0?'#E63946':'#1f6feb')
+      .attr('stroke-dasharray', d=>d.predicted?'4,4':null)
+      .attr('marker-end', d=>d.predicted?'url(#arrYel)':d.suspicious>0?'url(#arrRed)':'url(#arrBlue)');
+    linkSel.exit().remove();
+
+    // Nodes
+    const nodeCol = d => d.role==='dealer'?'#E63946':d.role==='supplier'?'#FFB703':'#4895EF';
+    const nodeSel = d3NodeSel.selectAll('.d3node').data(data.nodes, d=>d.id);
+    const nodeEnter = nodeSel.enter().append('g').attr('class','d3node').attr('cursor','pointer')
+      .call(d3.drag().on('start',dragStart).on('drag',dragged).on('end',dragEnd))
+      .on('click',(ev,d)=>{ ev.stopPropagation(); openModal(d.id); });
+
+    nodeEnter.append('circle').attr('class','node-ring')
+      .attr('r', d=>20+d.risk*4+6).attr('fill','none').attr('stroke-width',1.5)
+      .attr('stroke', d=>nodeCol(d)).attr('opacity',0.3);
+    nodeEnter.append('circle').attr('class','node-core')
+      .attr('r', d=>20+d.risk*4).attr('fill', nodeCol)
+      .attr('filter','url(#d3glow)')
+      .attr('stroke','rgba(255,255,255,0.15)').attr('stroke-width',1.5);
+    nodeEnter.append('text').attr('dy',d=>28+d.risk*4).attr('text-anchor','middle')
+      .attr('fill','#cdd6f4').attr('font-size','10px').attr('font-family','JetBrains Mono,monospace')
+      .attr('pointer-events','none')
+      .text(d=>d.id.length>12?d.id.slice(0,12)+'…':d.id);
+
+    nodeSel.select('.node-core').attr('fill', nodeCol);
+    nodeSel.exit().remove();
+
+    d3Sim.nodes(data.nodes).on('tick', ticked);
+    d3Sim.force('link').links(data.links);
+    d3Sim.alpha(0.35).restart();
+
+    // Pulse high-risk nodes
+    animatePulse();
+  } catch(e) { console.warn('D3 graph error:', e); }
+}
+
+function ticked() {
+  d3LinkSel.selectAll('.d3link')
+    .attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+    .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  d3NodeSel.selectAll('.d3node').attr('transform', d=>`translate(${d.x},${d.y})`);
+}
+
+function animatePulse() {
+  d3NodeSel.selectAll('.node-ring').each(function(d) {
+    if (d.risk>0) {
+      d3.select(this).transition().duration(900).attr('r',28+d.risk*4+8).attr('opacity',0.08)
+        .transition().duration(900).attr('r',20+d.risk*4+6).attr('opacity',0.3);
+    }
+  });
+  setTimeout(animatePulse, 1800);
+}
+
+function dragStart(ev,d) { if (!ev.active) d3Sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; }
+function dragged(ev,d) { d.fx=ev.x; d.fy=ev.y; }
+function dragEnd(ev,d) { if (!ev.active) d3Sim.alphaTarget(0); d.fx=null; d.fy=null; }
+
+function exportGraphPNG() {
+  const svgEl = document.querySelector('#d3-network svg');
+  if (!svgEl) { showToast('No graph to export.'); return; }
+  const svgStr = new XMLSerializer().serializeToString(svgEl);
+  const blob = new Blob([svgStr], {type:'image/svg+xml;charset=utf-8'});
+  const url  = URL.createObjectURL(blob);
+  const img  = new Image();
+  img.onload = function() {
+    const W = svgEl.clientWidth||700, H = svgEl.clientHeight||450;
+    const cv = document.createElement('canvas'); cv.width=W; cv.height=H;
+    const ctx = cv.getContext('2d'); ctx.fillStyle='#060b13'; ctx.fillRect(0,0,W,H); ctx.drawImage(img,0,0,W,H);
+    const a = document.createElement('a'); a.download='whispernet_topology.png'; a.href=cv.toDataURL('image/png');
+    a.click(); URL.revokeObjectURL(url);
+  };
+  img.src = url;
+}
+
+function zoomGraphToNode(nodeId) {
+  if (!d3Sim) return;
+  const node = d3GraphData.nodes.find(n=>n.id===nodeId);
+  if (!node||isNaN(node.x)) return;
+  const W = document.getElementById('d3-network').clientWidth;
+  const H = document.getElementById('d3-network').clientHeight;
+  d3.select('#d3-network svg').transition().duration(800).call(
+    d3.zoom().transform,
+    d3.zoomIdentity.translate(W/2-node.x*2, H/2-node.y*2).scale(2)
+  );
+}
+
+// ════════════════════════════════════════════════════════════════
+//  THREAT FEED
+// ════════════════════════════════════════════════════════════════
+async function updateThreatFeed() {
+  const thresh = document.getElementById('threshSlider').value;
+  try {
+    const res = await fetch(`/alerts?threshold=${thresh}`);
+    latestAlerts = await res.json();
+    renderFeed(latestAlerts);
+    renderWatchlist(latestAlerts);
+  } catch(e) {}
+}
+
+function renderFeed(alerts) {
+  const fl = document.getElementById('feedList');
+  if (!fl) return;
+  fl.innerHTML = alerts.length ? '' : '<div style="color:var(--muted);font-size:11px;padding:8px">No alerts above threshold.</div>';
+  alerts.slice(-20).reverse().forEach(a => {
+    const el = document.createElement('div');
+    el.className = `feed-item ${a.label==='Suspicious'?'sus':'clean'}`;
+    const snip = a.message.length>50?a.message.slice(0,50)+'…':a.message;
+    el.innerHTML = `<div class="fi-route">${a.sender} ➔ ${a.receiver} · ${a.timestamp||''}</div>
+      <div class="fi-msg">${snip}</div>
+      <div class="fi-conf ${a.label==='Suspicious'?'sus':'clean'}">${a.label} · ${Math.round(a.confidence)}%</div>`;
+    el.onclick = () => openModal(a.sender);
+    fl.appendChild(el);
+  });
+}
+
+function injectFeedItem(data) {
+  const fl = document.getElementById('feedList');
+  if (!fl) return;
+  const el = document.createElement('div');
+  el.className = `feed-item ${data.label==='Suspicious'?'sus':'clean'}`;
+  const snip = data.message.length>50?data.message.slice(0,50)+'…':data.message;
+  el.innerHTML = `<div class="fi-route">${data.sender} ➔ ${data.receiver}</div>
+    <div class="fi-msg">${snip}</div>
+    <div class="fi-conf ${data.label==='Suspicious'?'sus':'clean'}">${data.label} · ${Math.round(data.confidence)}%</div>`;
+  el.onclick = () => openModal(data.sender);
+  el.style.opacity='0'; el.style.transform='translateX(20px)';
+  fl.prepend(el);
+  requestAnimationFrame(() => { el.style.transition='all .4s'; el.style.opacity='1'; el.style.transform='none'; });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  STATS
+// ════════════════════════════════════════════════════════════════
+async function updateStats() {
+  try {
+    const res = await fetch('/stats');
+    const d   = await res.json();
+    setText('sc-analyzed', d.total_messages||0);
+    setText('sc-flagged',  d.flagged_count||0);
+    setText('sc-nodes',    d.network_size||0);
+    setText('sc-wallets',  d.wallet_count||0);
+  } catch(e) {}
+}
+function setText(id, val) { const el=document.getElementById(id); if(el) el.textContent=val; }
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 6: BULK IMPORTER
+// ════════════════════════════════════════════════════════════════
+async function handleBulkFile(file) {
+  if (!file) return;
+  const text  = await file.text();
+  const lines = text.split('\n').filter(l=>l.trim());
+  if (!lines.length) { showToast('File is empty.'); return; }
+
+  document.getElementById('progressWrap').style.display='block';
+  document.getElementById('bulkStatus').textContent = `Processing ${lines.length} lines…`;
+
+  let processed=0, flagged=0;
+  const chunkSize=10;
+
+  for (let i=0; i<lines.length; i+=chunkSize) {
+    const chunk = lines.slice(i, i+chunkSize);
+    try {
+      const res = await fetch('/bulk_analyze', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({lines: chunk})
+      });
+      const d = await res.json();
+      processed += d.processed;
+      flagged   += d.flagged;
+      const pct  = Math.round(processed/lines.length*100);
+      document.getElementById('progressFill').style.width = pct+'%';
+      document.getElementById('bulkStatus').textContent = `${pct}% — ${processed}/${lines.length} analyzed, ${flagged} flagged`;
+    } catch(e) { break; }
+    await new Promise(r=>setTimeout(r,50));
+  }
+
+  await Promise.all([updateThreatFeed(), updateStats(), updateD3Graph()]);
+  populateTlNodes();
+  showToast(`✔ Bulk complete: ${processed} analyzed, ${flagged} flagged`);
+  addCustodyEntry(`BULK IMPORT — ${file.name} — ${processed} msgs, ${flagged} flagged`, flagged>0);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SCENARIO + ANALYZE
+// ════════════════════════════════════════════════════════════════
+function fireScenario(msg, ctx) {
+  document.getElementById('message').value = msg;
+  document.getElementById('ctxMode').checked = !!ctx;
+  addCustodyEntry('SCENARIO LOADED — '+msg.slice(0,50)+'…');
+  document.getElementById('analyzeBtn').click();
+}
+
+async function refreshGraphOnly() { await updateThreatFeed(); }
+
+// ════════════════════════════════════════════════════════════════
+//  CUSTODY LOG
+// ════════════════════════════════════════════════════════════════
+function addCustodyEntry(text, isCritical=false) {
+  custodyEntries.unshift({text, ts:new Date().toLocaleTimeString('en-IN',{hour12:false}), critical:isCritical});
+  if (custodyEntries.length>50) custodyEntries.pop();
+  renderCustody();
+}
+function renderCustody() {
+  const cl = document.getElementById('custodyLog');
+  if (!cl) return;
+  cl.innerHTML = custodyEntries.slice(0,15).map(e=>
+    `<div class="custody-entry${e.critical?' critical':''}"><span style="color:var(--muted)">[${e.ts}]</span> ${e.text}</div>`
+  ).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+//  WATCHLIST
+// ════════════════════════════════════════════════════════════════
+function renderWatchlist(alerts) {
+  const sus    = alerts.filter(a=>a.label==='Suspicious');
+  const seen   = new Set();
+  const unique = [];
+  sus.forEach(a=>{if(!seen.has(a.sender)){seen.add(a.sender); unique.push(a);}});
+  suspectWatchlist = unique.slice(0,8);
+  const wp = document.getElementById('watchlistPanel');
+  if (!wp) return;
+  setText('wlCount', suspectWatchlist.length);
+  wp.innerHTML = suspectWatchlist.map(a=>
+    `<div class="wl-item" onclick="openModal('${a.sender}')">
+      <div class="wl-dot"></div>
+      <div class="wl-id">${a.sender}</div>
+      <div class="wl-risk">${Math.round(a.confidence)}%</div>
+    </div>`
+  ).join('') || '<div style="color:var(--muted);font-size:11px;padding:4px">No suspects flagged.</div>';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  EMERGING SLANG
+// ════════════════════════════════════════════════════════════════
+async function updateSlangGrid() {
+  try {
+    const res = await fetch('/emerging_slang');
+    const d   = await res.json();
+    const sg  = document.getElementById('slangGrid');
+    if (!sg) return;
+    sg.innerHTML = (d.emerging||[]).map(([w,c])=>
+      `<div class="slang-chip" title="×${c}" onclick="promoteSlang('${w}')">${w} ×${c}</div>`
+    ).join('') || '<span style="color:var(--muted);font-size:10px">Analyzing patterns…</span>';
+  } catch(e) {}
+}
+
+async function promoteSlang(word) {
+  await fetch('/promote_slang', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word})});
+  showToast(`✔ "${word}" promoted to vocab`);
+  addCustodyEntry(`VOCAB PROMOTED — "${word}"`);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DOSSIER MODAL (Feature 3: Glassmorphism)
+// ════════════════════════════════════════════════════════════════
+async function openModal(nodeId) {
+  if (!nodeId) return;
+  const ov = document.getElementById('dossier-overlay');
+  ov.classList.add('open');
+  setText('dosNode', nodeId);
+  setText('dosSummary', 'Loading…');
+
+  try {
+    const res = await fetch(`/node_dossier/${encodeURIComponent(nodeId)}`);
+    const d   = await res.json();
+
+    setText('dosNode',        d.node||nodeId);
+    setText('dosRiskEv',      d.risk_events||0);
+    setText('dosCentrality',  typeof d.centrality==='number'?d.centrality.toFixed(4):'0.0000');
+    setText('dosMsgCt',       d.message_count||0);
+    setText('dosWalletCt',    (d.wallets||[]).length);
+    setText('dosSummary',     d.summary||'No summary available.');
+
+    const role  = d.role||'unknown';
+    const roleEl= document.getElementById('dosRole');
+    roleEl.textContent = role.toUpperCase();
+    roleEl.className   = `dos-role ${role}`;
+
+    document.getElementById('dosFP').innerHTML =
+      (d.slang_fingerprint||[]).map(([w,c])=>`<div class="dos-tag">${w} ×${c}</div>`).join('') ||
+      '<span style="color:var(--muted);font-size:10px">No slang detected</span>';
+
+    document.getElementById('dosWallets').innerHTML =
+      (d.wallets||[]).length ?
+      d.wallets.map(w=>`<div class="dos-wallet">₿ ${w}</div>`).join('') :
+      '<span style="color:var(--muted);font-size:10px">No wallets detected</span>';
+
+    document.getElementById('dosLinks').innerHTML =
+      (d.linked_identities||[]).length ?
+      d.linked_identities.map(l=>`<div class="dos-link"><span style="color:var(--danger)">⬡</span> ${l.node} — <span style="color:var(--muted)">${l.reason}</span></div>`).join('') :
+      '<span style="color:var(--muted);font-size:10px">No linked identities</span>';
+
+    document.getElementById('dosMsgs').innerHTML =
+      (d.messages||[]).slice(-5).reverse().map(m=>
+        `<div class="dos-msg-item">${m.message||''}<div class="dos-msg-meta">${m.label==='Suspicious'?'<span style="color:var(--danger)">⚠ SUSPICIOUS</span>':'<span style="color:var(--safe)">✔ CLEAN</span>'} · ${m.confidence}% · ${m.timestamp||''}</div></div>`
+      ).join('') || '<span style="color:var(--muted);font-size:10px">No intercepts logged</span>';
+
+    // Identity match button
+    document.getElementById('dosIdMatch').onclick = async () => {
+      const r2 = await fetch(`/identity_match/${encodeURIComponent(nodeId)}`);
+      const m  = await r2.json();
+      const out= m.results&&m.results.length ?
+        m.results.map(x=>`<div style="font-size:11px;padding:4px 0">${x.alias} — ${x.match_probability}%</div>`).join('') :
+        'No strong identity matches found.';
+      showToast('Identity matches loaded — check console.'); console.log('[ID MATCH]', m);
+      document.getElementById('dosSummary').innerHTML += `<div style="margin-top:8px;font-size:10px;border-top:1px solid rgba(0,255,231,0.2);padding-top:6px"><b>IDENTITY MATCHES:</b><br>${out}</div>`;
+    };
+
+  } catch(e) {
+    setText('dosSummary', 'Error loading dossier: '+e.message);
+  }
+}
+function closeModal() { document.getElementById('dossier-overlay').classList.remove('open'); }
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('dossier-overlay').addEventListener('click', e => {
+    if (e.target.id==='dossier-overlay') closeModal();
+  });
+});
+
+// ════════════════════════════════════════════════════════════════
+//  TABS
+// ════════════════════════════════════════════════════════════════
+async function showTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const pane = document.getElementById('pane-'+name);
+  if (pane) pane.classList.add('active');
+  if (name==='global' && !globeReady) init3DGlobe();
+  if (name==='timeline') populateTlNodes();
+  await updateStats();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TIMELINE + Feature 8: ANIMATED PLAYBACK
+// ════════════════════════════════════════════════════════════════
+function populateTlNodes() {
+  const sel = document.getElementById('tlNodeSelect');
+  if (!sel) return;
+  const existing = new Set([...sel.options].map(o=>o.value));
+  (d3GraphData.nodes||[]).forEach(n=>{
+    if (!existing.has(n.id)) {
+      const opt = document.createElement('option');
+      opt.value = opt.textContent = n.id;
+      sel.appendChild(opt);
+    }
+  });
+}
+
+async function loadTimeline() {
+  const node = document.getElementById('tlNodeSelect').value;
+  if (!node) { showToast('Select a node first.'); return; }
+  try {
+    const res = await fetch(`/timeline/${encodeURIComponent(node)}`);
+    const d   = await res.json();
+    setText('tlFlagged',  d.total_flagged||0);
+    setText('tlTension',  d.tension||0);
+    setText('tlVelocity', d.velocity||0);
+    renderTimelineCharts(d, node);
+    playbackData = d.heatmap||[];
+  } catch(e) { showToast('Timeline load error: '+e.message); }
+}
+
+function renderTimelineCharts(d, node) {
+  const hm = d.heatmap||[];
+  const days  = [...new Set(hm.map(x=>x.y))].sort();
+  const hours = [...new Set(hm.map(x=>x.x))].sort();
+  const daily = days.map(dy=>hm.filter(h=>h.y===dy).reduce((s,h)=>s+h.v,0));
+  const hourly= hours.map(hr=>hm.filter(h=>h.x===hr).reduce((s,h)=>s+h.v,0));
+
+  const cOpts = (title, labels, data, color) => ({
+    type:'bar', data:{labels, datasets:[{label:title, data, backgroundColor:color+'88', borderColor:color, borderWidth:1}]},
+    options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},tooltip:{bodyFont:CHART_DEFAULTS.font}},
+      scales:{x:{ticks:CHART_DEFAULTS.tick, grid:{color:CHART_DEFAULTS.grid}},
+              y:{ticks:CHART_DEFAULTS.tick, grid:{color:CHART_DEFAULTS.grid}}}}
+  });
+
+  if (dailyChart)  dailyChart.destroy();
+  if (hourlyChart) hourlyChart.destroy();
+  dailyChart  = new Chart(document.getElementById('dailyChart').getContext('2d'),  cOpts(`DAILY — ${node}`, days,  daily,  '#E63946'));
+  hourlyChart = new Chart(document.getElementById('hourlyChart').getContext('2d'), cOpts('HOURLY ACTIVITY', hours, hourly, '#FFB703'));
+}
+
+function startPlayback() {
+  if (!playbackData.length) { showToast('Load a timeline node first.'); return; }
+  if (playbackTimer) { clearInterval(playbackTimer); playbackTimer=null; document.getElementById('playbackBtn').textContent='▶ REPLAY INTEL'; return; }
+  document.getElementById('playbackBtn').textContent='⏹ STOP REPLAY';
+  playbackIdx = 0;
+
+  const ctx  = document.getElementById('playbackChart').getContext('2d');
+  const labs = [], vals = [];
+  if (playbackChart) playbackChart.destroy();
+  playbackChart = new Chart(ctx, {
+    type:'line',
+    data:{labels:labs, datasets:[{label:'PLAYBACK — FLAGGED EVENTS', data:vals,
+      fill:true, backgroundColor:'rgba(230,57,70,0.1)', borderColor:'#E63946',
+      borderWidth:2, tension:0.4, pointRadius:4, pointBackgroundColor:'#E63946'}]},
+    options:{responsive:true, maintainAspectRatio:false, animation:{duration:300},
+      plugins:{legend:{labels:{color:'#8288a6',font:CHART_DEFAULTS.font}}},
+      scales:{x:{ticks:CHART_DEFAULTS.tick, grid:{color:CHART_DEFAULTS.grid}},
+              y:{ticks:CHART_DEFAULTS.tick, grid:{color:CHART_DEFAULTS.grid}}}}
+  });
+
+  const sorted = [...playbackData].sort((a,b)=>a.x.localeCompare(b.x));
+  playbackTimer = setInterval(()=>{
+    if (playbackIdx>=sorted.length) { clearInterval(playbackTimer); playbackTimer=null;
+      document.getElementById('playbackBtn').textContent='▶ REPLAY INTEL'; return; }
+    const pt = sorted[playbackIdx++];
+    labs.push(pt.y+' '+pt.x); vals.push(pt.v);
+    if (labs.length>30) { labs.shift(); vals.shift(); }
+    playbackChart.update();
+  }, 300);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 5: 3D GLOBE
+// ════════════════════════════════════════════════════════════════
+async function init3DGlobe() {
+  globeReady = true;
+  const el = document.getElementById('globe-container');
+  if (!el) return;
+
+  let points = [];
+  try {
+    const res = await fetch('/heatmap_data');
+    const d   = await res.json();
+    points = d.points||[];
+  } catch(e) {}
+
+  renderGlobeSide(points);
+
+  if (typeof Globe === 'undefined') {
+    initLeafletFallback(points);
+    return;
+  }
+
+  try {
+    globeInstance = Globe()(el)
+      .width(el.clientWidth).height(el.clientHeight)
+      .backgroundColor('#060b13')
+      .atmosphereColor('#00ffe7').atmosphereAltitude(0.12)
+      .pointsData(points)
+      .pointLat(d=>d.lat).pointLng(d=>d.lng)
+      .pointColor(d=> {
+        const p=d.intensity*100;
+        return p>=70?'#E63946':p>=40?'#FFB703':'#4895EF';
+      })
+      .pointRadius(d=>0.5+d.intensity*2)
+      .pointAltitude(d=>d.intensity*0.15)
+      .pointLabel(d=>`<div style="background:rgba(6,11,19,0.9);color:#00ffe7;padding:8px 12px;border-radius:4px;border:1px solid rgba(0,255,231,0.3);font-family:JetBrains Mono,monospace;font-size:11px"><b>${d.city}</b><br>Risk: ${Math.round(d.intensity*100)}%<br>Node: ${d.sender}</div>`)
+      .onPointClick(d=>{ if(d.sender!=='HISTORICAL') openModal(d.sender); });
+
+    globeInstance.controls().autoRotate = true;
+    globeInstance.controls().autoRotateSpeed = 0.4;
+
+    // Try to load earth texture
+    try {
+      globeInstance.globeImageUrl('https://unpkg.com/three-globe/example/img/earth-dark.jpg');
+    } catch(e) {
+      globeInstance.globeImageUrl('');
+    }
+  } catch(e) {
+    initLeafletFallback(points);
+  }
+}
+
+function renderGlobeSide(points) {
+  const hl = document.getElementById('hotspotList');
+  const gf = document.getElementById('geoFeed');
+  if (!hl) return;
+  const byCity = {};
+  points.forEach(p=>{ if(!byCity[p.city]) byCity[p.city]={city:p.city,cnt:0,maxInt:0,sender:'HISTORICAL'};
+    byCity[p.city].cnt++; if(p.intensity>byCity[p.city].maxInt){byCity[p.city].maxInt=p.intensity; byCity[p.city].sender=p.sender;} });
+  const top = Object.values(byCity).sort((a,b)=>b.maxInt-a.maxInt).slice(0,10);
+  hl.innerHTML = top.map(c=>{
+    const pct=Math.round(c.maxInt*100);
+    const col=pct>=70?'#E63946':pct>=40?'#FFB703':'#4895EF';
+    return `<div class="hotspot-item" onclick="${c.sender!=='HISTORICAL'?`openModal('${c.sender}')`:``}">
+      <div class="hs-dot" style="background:${col}"></div>
+      <div class="hs-city">${c.city}<br><span style="font-size:9px;color:var(--muted)">${c.cnt} event(s)</span></div>
+      <div class="hs-pct" style="color:${col}">${pct}%</div></div>`;
+  }).join('');
+  if (gf) gf.innerHTML = points.filter(p=>p.sender!=='HISTORICAL').slice(-10).reverse().map(p=>
+    `<div style="padding:5px 0;border-bottom:1px solid rgba(0,255,231,0.06)">[${p.city}] ${p.sender} — ${Math.round(p.intensity*100)}%</div>`
+  ).join('') || '<div style="color:var(--muted)">No live events yet.</div>';
+}
+
+function initLeafletFallback(points) {
+  const fb = document.getElementById('globe-fallback-map');
+  if (!fb) return;
+  fb.style.display='block';
+  if (leafletMap) { leafletMap.invalidateSize(); return; }
+  leafletMap = L.map('globe-fallback-map', {zoomControl:true}).setView([20,0],2);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    {attribution:'©OpenStreetMap ©CartoDB'}).addTo(leafletMap);
+  points.forEach(p=>{
+    const col=p.intensity>=0.7?'#E63946':p.intensity>=0.4?'#FFB703':'#4895EF';
+    L.circleMarker([p.lat,p.lng],{radius:6+p.intensity*10,color:col,fillColor:col,fillOpacity:0.7,weight:1})
+      .addTo(leafletMap).bindPopup(`<b>${p.city}</b><br>${p.sender}<br>${Math.round(p.intensity*100)}%`);
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 9: ROLE SELECTOR
+// ════════════════════════════════════════════════════════════════
+function applyRole(role) {
+  const display = document.getElementById('roleDisplay');
+  if (display) display.textContent = role.toUpperCase();
+
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const bulkSection = document.getElementById('dropZone');
+  const resetBtn   = document.getElementById('resetBtn');
+
+  if (role==='viewer') {
+    if (analyzeBtn) analyzeBtn.disabled=true;
+    if (bulkSection) bulkSection.style.opacity='0.4';
+    if (resetBtn)   resetBtn.disabled=true;
+    showToast('VIEWER MODE: Read-only access.');
+  } else {
+    if (analyzeBtn) analyzeBtn.disabled=false;
+    if (bulkSection) bulkSection.style.opacity='1';
+    if (resetBtn)   resetBtn.disabled=role!=='admin';
+    if (role==='admin') showToast('ADMIN MODE: Full system access granted.');
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  PDF GENERATION (FIXED — server-side D3, no blank graph)
+// ════════════════════════════════════════════════════════════════
+function generatePDF() {
+  closeModal();
+  // Populate the printable template with current data
+  const tpl = document.getElementById('printable-report-template');
+  tpl.style.display = 'block';
+
+  document.getElementById('pdf-datestamp').innerHTML =
+    `<b style="color:#E63946">GENERATED:</b> ${new Date().toLocaleString('en-IN')}`;
+  const hashVal = 'NCB-'+Math.random().toString(36).slice(2,10).toUpperCase();
+  document.getElementById('pdf-hash').innerHTML = `<b style="color:#E63946">HASH:</b> ${hashVal}`;
+
+  fetch('/stats').then(r=>r.json()).then(d=>{
+    document.getElementById('pdf-stats').innerHTML =
+      `Total Analyzed: <b>${d.total_messages}</b> &nbsp;|&nbsp; Flagged: <b style="color:#E63946">${d.flagged_count}</b> &nbsp;|&nbsp;
+       Network Nodes: <b>${d.network_size}</b> &nbsp;|&nbsp; Crypto Wallets: <b>${d.wallet_count}</b> &nbsp;|&nbsp;
+       Est. Seizure: <b>₹${(d.seizure_value||0).toLocaleString('en-IN')}</b>`;
+  }).catch(()=>{});
+
+  fetch('/alerts?threshold=0').then(r=>r.json()).then(alerts=>{
+    const flagged = alerts.filter(a=>a.label==='Suspicious').slice(0,20);
+    document.getElementById('pdf-logs').innerHTML = flagged.length ?
+      flagged.map(m=>`<div style="padding:6px 0;border-bottom:1px solid #eee">
+        <b style="color:#E63946">[${m.id}]</b> ${m.sender} ➔ ${m.receiver} — 
+        ${m.message.slice(0,80)}${m.message.length>80?'…':''} —
+        <b>${Math.round(m.confidence)}%</b> @ ${m.timestamp||''}</div>`).join('') :
+      '<div style="color:#777">No flagged intercepts recorded.</div>';
+  }).catch(()=>{});
+
+  // Capture the D3 SVG into the template
+  const svgEl = document.querySelector('#d3-network svg');
+  const gpd   = document.getElementById('pdf-graph-div');
+  if (svgEl && gpd) {
+    const W = svgEl.clientWidth||700, H = svgEl.clientHeight||400;
+    const svgStr = new XMLSerializer().serializeToString(svgEl);
+    const blob   = new Blob([svgStr], {type:'image/svg+xml'});
+    const url    = URL.createObjectURL(blob);
+    const img    = new Image(); img.width=W; img.height=H;
+    img.onload = function() {
+      const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+      const ctx=cv.getContext('2d'); ctx.fillStyle='#060b13'; ctx.fillRect(0,0,W,H); ctx.drawImage(img,0,0,W,H);
+      const dataUrl=cv.toDataURL('image/png');
+      gpd.innerHTML=`<img src="${dataUrl}" style="width:100%;max-width:${W}px;display:block;border:1px solid #333;">`;
+      URL.revokeObjectURL(url);
+      addCustodyEntry('PDF REPORT GENERATED');
+      tpl.style.display='none';
+      window.print();
+    };
+    img.onerror = function() { URL.revokeObjectURL(url); tpl.style.display='none'; window.print(); };
+    img.src = url;
+  } else {
+    gpd.innerHTML = '<div style="text-align:center;padding:40px;color:#aaa">[ Analyze messages first to capture graph ]</div>';
+    addCustodyEntry('PDF REPORT GENERATED (no graph)');
+    tpl.style.display='none';
+    setTimeout(()=>window.print(), 400);
+  }
+
+  // Also open full case report in new tab for detailed PDF
+  setTimeout(()=>window.open('/case_report','_blank'), 200);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  Feature 7: AI CHATBOT
+// ════════════════════════════════════════════════════════════════
+async function sendChat() {
+  const inp = document.getElementById('chatInput');
+  const msg = inp.value.trim();
+  if (!msg) return;
+  inp.value='';
+
+  const cm = document.getElementById('chatMessages');
+  cm.innerHTML += `<div class="chat-msg user">${msg}</div>`;
+  cm.scrollTop = cm.scrollHeight;
+
+  const typing = document.getElementById('chatTyping');
+  typing.style.display='block';
+
+  try {
+    const res = await fetch('/chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message: msg})
+    });
+    const d = await res.json();
+    typing.style.display='none';
+    cm.innerHTML += `<div class="chat-msg bot">${d.reply||'No response.'}</div>`;
+    cm.scrollTop = cm.scrollHeight;
+    addCustodyEntry(`AI QUERY — "${msg.slice(0,40)}"`);
+  } catch(e) {
+    typing.style.display='none';
+    cm.innerHTML += `<div class="chat-msg bot" style="color:var(--danger)">Error: ${e.message}</div>`;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TOAST + RESET + HELPERS
+// ════════════════════════════════════════════════════════════════
+function showToast(msg) {
+  const t = document.getElementById('toast'); t.textContent=msg;
+  t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2800);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('resetBtn').addEventListener('click', async()=>{
+    if (!confirm('CONFIRM DESTRUCTION OF ALL INTELLIGENCE DATA?')) return;
+    await fetch('/reset',{method:'POST'});
+    window.location.reload();
+  });
+});
+</script>
+</body>
+</html>
